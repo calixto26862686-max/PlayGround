@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23dfaa43'/%3E%3Cpath d='M14 42h36l-6-20H20z' fill='%234b3428'/%3E%3C/svg%3E" />
   <title>Rumbo a las Tierras Doradas</title>
   <style>
     :root { --ink:#263027; --cream:#f4e4bc; --gold:#dfaa43; --rust:#9f482e; --green:#5c7447; }
@@ -69,7 +70,9 @@
     </div>
   </div>
 </div>
-<script>
+<script type="module" src="./game3d.js"></script>
+<!-- Three.js is loaded by the game module; the existing HTML HUD remains on top. -->
+<script type="text/plain">
 const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
 let W,H,dpr;
 function resize(){ dpr=Math.min(devicePixelRatio||1,2); W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0); }
