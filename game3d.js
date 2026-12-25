@@ -394,4 +394,82 @@ function loop(time) {
   updateCamera(dt); updateHUD(); renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
+
+function startGame() {
+  Object.assign(player, { horse: 100, hunger: 100, water: 100, health: 100, coins: 0, ammo: 0, gun: false });
+  won = false;
+  lastShot = 0;
+  for (const pulseText of pulses) pulseText.el.remove();
+  pulses = [];
+  generate();
+  started = true;
+  ui('title').innerHTML = 'Rumbo a las<br>Tierras Doradas';
+  ui('message').textContent = 'Guía a tu vaquero por el monte, recoge las monedas perdidas y encuentra comida para tu caballo antes de que se agote su energía.';
+  ui('start').textContent = 'INICIAR VIAJE';
+  ui('overlay').style.display = 'none';
+  ui('shop').style.display = 'none';
+  ui('camp').style.display = 'block';
+}
+
+ui('start').addEventListener('click', startGame);
+ui('action').addEventListener('pointerdown', event => {
+  event.preventDefault();
+  action();
+});
+ui('camp').addEventListener('pointerdown', event => {
+  event.preventDefault();
+  campAction();
+});
+ui('buyAmmo').addEventListener('click', () => {
+  if (player.coins >= 3) {
+    player.coins -= 3;
+    player.ammo += 6;
+    pulse(player.x, player.y, '#ffdc70', '+6 BALAS');
+  }
+});
+ui('buyGun').addEventListener('click', () => {
+  if (!player.gun && player.coins >= 8) {
+    player.coins -= 8;
+    player.gun = true;
+    player.ammo += 6;
+    pulse(player.x, player.y, '#ffdc70', 'REVÓLVER');
+  }
+});
+ui('closeShop').addEventListener('click', () => { ui('shop').style.display = 'none'; });
+
+addEventListener('keydown', event => {
+  const key = event.key.toLowerCase();
+  keys[key] = true;
+  if (key === 'p') action();
+  if (event.code === 'Space') { event.preventDefault(); shoot(); }
+});
+addEventListener('keyup', event => { keys[event.key.toLowerCase()] = false; });
+addEventListener('blur', () => { for (const key of Object.keys(keys)) keys[key] = false; });
+
+const joy = ui('joystick'), stick = ui('stick');
+function moveStick(event) {
+  const rect = joy.getBoundingClientRect();
+  const x = event.clientX - rect.left - rect.width / 2;
+  const y = event.clientY - rect.top - rect.height / 2;
+  const length = Math.hypot(x, y), limit = 38;
+  const scale = length > limit ? limit / length : 1;
+  touchX = x * scale / limit;
+  touchY = y * scale / limit;
+  stick.style.transform = `translate(${x * scale}px,${y * scale}px)`;
+}
+function releaseStick() {
+  touchActive = false;
+  touchX = 0;
+  touchY = 0;
+  stick.style.transform = 'translate(0,0)';
+}
+joy.addEventListener('pointerdown', event => {
+  touchActive = true;
+  joy.setPointerCapture(event.pointerId);
+  moveStick(event);
+});
+joy.addEventListener('pointermove', event => { if (touchActive) moveStick(event); });
+joy.addEventListener('pointerup', releaseStick);
+joy.addEventListener('pointercancel', releaseStick);
+
 requestAnimationFrame(loop);

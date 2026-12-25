@@ -71,6 +71,16 @@
   </div>
 </div>
 <script type="module" src="./game3d.js"></script>
+<script>
+(function () {
+  var start = document.getElementById('start');
+  if (!start) return;
+  start.addEventListener('click', function () {
+    document.getElementById('overlay').style.setProperty('display', 'none', 'important');
+    document.getElementById('camp').style.setProperty('display', 'block', 'important');
+  });
+})();
+</script>
 <!-- Three.js is loaded by the game module; the existing HTML HUD remains on top. -->
 <script type="text/plain">
 const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
