@@ -34,6 +34,12 @@
     #start { border:0; border-radius:4px; padding:13px 28px; background:#9f482e; color:#fff1ca; font-family:Arial,sans-serif; font-weight:900; font-size:16px; box-shadow:0 5px 0 #652f23; cursor:pointer; }
     #start:active { transform:translateY(3px); box-shadow:0 2px 0 #652f23; }
     #quest { position:absolute; right:18px; top:76px; color:#fff0c8; font-family:Arial,sans-serif; font-size:12px; font-weight:800; text-align:right; text-shadow:0 2px 4px #000; }
+    #needs { position:absolute; left:18px; top:92px; display:flex; gap:6px; font-family:Arial,sans-serif; }
+    .need { min-width:92px; padding:7px 9px; border:2px solid #6a5637; border-radius:8px; background:#f2dfb8df; color:#2d3328; font-size:11px; font-weight:900; }
+    .need i { display:block; height:6px; margin-top:4px; background:#bca979; border-radius:8px; overflow:hidden; } .need i b { display:block;height:100%;background:#7a8d50;width:100%; }
+    #shop { position:absolute; left:18px; bottom:18px; width:210px; display:none; padding:10px; background:#eeddb4ef; border:3px double #6a5637; border-radius:8px; color:#293126; font-family:Arial,sans-serif; }
+    #shop h3 { margin:0 0 8px; font-family:Georgia,serif; } #shop button { width:100%; margin-top:5px; padding:7px; border:0; border-radius:4px; background:#9f482e; color:#fff1ca;font-weight:900; }
+    #camp { position:absolute; right:24px; bottom:124px; width:82px; height:82px; border-radius:50%; border:3px solid #f7e6b9; background:#527144df; color:#fff3d1; display:none; font-family:Arial,sans-serif;font-weight:900;box-shadow:0 5px 0 #35462f; }
     @media (pointer:coarse) { #joystick,#action { display:block; } #help { display:none; } }
     @media (max-width:600px) { #hud { inset:8px 8px auto 8px; } .brand strong { font-size:16px; } .brand small { font-size:7px; } .pill { min-width:76px; height:42px; padding:6px 8px; } .icon { width:24px;height:24px;font-size:19px;} .meter {width:48px;} .stats {gap:4px;} #quest{top:58px;right:9px;font-size:10px;} }
   </style>
@@ -48,10 +54,13 @@
       <div class="pill"><div class="icon">♞</div><div class="meter"><b>Caballo</b><div class="bar"><i id="horseBar"></i></div></div></div>
     </div>
   </div>
-  <div id="quest">OBJETIVO · Busca 12 monedas<br>y alimenta al caballo</div>
+  <div id="needs"><div class="need">HAMBRE <i><b id="foodBar"></b></i></div><div class="need">SED <i><b id="waterBar"></b></i></div><div class="need">SALUD <i><b id="healthBar"></b></i></div></div>
+  <div id="quest">OBJETIVO · Sobrevive y supera el monte<br>Monedas: <span id="questCoins">0</span></div>
+  <div id="shop"><h3>Tienda del Oeste</h3><div id="shopAmmo">Munición: 0</div><button id="buyAmmo">Comprar 6 balas · 3 monedas</button><button id="buyGun">Comprar revólver · 8 monedas</button><button id="closeShop">Cerrar</button></div>
   <div id="help">WASD / FLECHAS para cabalgar · P para recoger</div>
   <div id="joystick"><div id="stick"></div></div>
-  <button id="action">COMER</button>
+  <button id="action">ACCIONAR</button>
+  <button id="camp">ACAMPAR</button>
   <div id="overlay">
     <div id="card">
       <h1 id="title">Rumbo a las<br>Tierras Doradas</h1>
@@ -65,26 +74,31 @@ const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
 let W,H,dpr;
 function resize(){ dpr=Math.min(devicePixelRatio||1,2); W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0); }
 addEventListener('resize',resize);resize();
-const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' '||e.key.toLowerCase()==='p')action();});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-const player={x:0,y:0,r:18,angle:0,horse:100,coins:0,speed:155};
-let food=[],coins=[],rocks=[],trees=[],started=false,won=false,last=0;
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='p')action();if(e.key===' ')shoot();});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const player={x:0,y:0,r:18,angle:0,horse:100,coins:0,speed:155,hunger:100,water:100,health:100,ammo:0,gun:false};
+let food=[],coins=[],rocks=[],trees=[],zombies=[],bullets=[],pulses=[],camp={x:0,y:0,active:true},started=false,won=false,last=0;
 function rand(seed){let x=Math.sin(seed*999)*10000;return x-Math.floor(x)}
 function generate(){
   player.x=W*.5;player.y=H*.58;
-  coins=[];food=[];rocks=[];trees=[];
+  camp={x:W*.5,y:H*.58,active:true};
+  coins=[];food=[];rocks=[];trees=[];zombies=[];bullets=[];
   for(let i=0;i<12;i++){ let a=i*2.399;let r=160+rand(i+1)*Math.min(W,H)*.35;coins.push({x:W*.5+Math.cos(a)*r,y:H*.5+Math.sin(a)*r*.62,t:rand(i)*6}); }
-  for(let i=0;i<9;i++){food.push({x:100+rand(i+40)*Math.max(W-200,200),y:100+rand(i+70)*Math.max(H-180,200),taken:false});}
+  for(let i=0;i<9;i++){food.push({x:100+rand(i+40)*Math.max(W-200,200),y:100+rand(i+70)*Math.max(H-180,200),taken:false,type:rand(i)>.5?'comida':'agua'});}
+  for(let i=0;i<8;i++){zombies.push({x:100+rand(i+120)*Math.max(W-200,200),y:100+rand(i+220)*Math.max(H-180,200),health:2,hit:0});}
   for(let i=0;i<44;i++){let x=rand(i+300)*W,y=rand(i+500)*H;if(Math.hypot(x-player.x,y-player.y)>100)trees.push({x,y,s:.75+rand(i)*.8,type:rand(i+800)>.72?'cactus':'pine'});}
   for(let i=0;i<26;i++){let x=rand(i+900)*W,y=rand(i+1000)*H;if(Math.hypot(x-player.x,y-player.y)>90)rocks.push({x,y,s:.5+rand(i)*1.1});}
 }
 generate();
 function action(){
   if(!started)return;
-  for(const f of food){if(!f.taken&&Math.hypot(f.x-player.x,f.y-player.y)<48){f.taken=true;player.horse=Math.min(100,player.horse+28);pulse(f.x,f.y,'#b9c56a','COMIDA');}}
+  for(const f of food){if(!f.taken&&Math.hypot(f.x-player.x,f.y-player.y)<48){f.taken=true;if(f.type==='agua'){player.water=Math.min(100,player.water+35);pulse(f.x,f.y,'#79a7b8','AGUA');}else{player.hunger=Math.min(100,player.hunger+32);player.horse=Math.min(100,player.horse+28);pulse(f.x,f.y,'#b9c56a','COMIDA');}}}
   for(const c of coins){if(!c.taken&&Math.hypot(c.x-player.x,c.y-player.y)<42){c.taken=true;player.coins++;pulse(c.x,c.y,'#f1c85a','+1');}}
+  if(Math.hypot(player.x-W*.5,player.y-H*.58)<85)document.getElementById('shop').style.display='block';
   checkWin();
 }
-let pulses=[];function pulse(x,y,color,text){pulses.push({x,y,color,text,a:1});}
+function pulse(x,y,color,text){pulses.push({x,y,color,text,a:1});}
+function shoot(){if(!started||won||!player.gun)return;if(player.ammo<=0){pulse(player.x,player.y,'#e8d5a3','SIN MUNICION');return;}player.ammo--;let a=player.angle;bullets.push({x:player.x+Math.cos(a)*25,y:player.y+Math.sin(a)*25,vx:Math.cos(a)*420,vy:Math.sin(a)*420,life:1.1});pulse(player.x+Math.cos(a)*30,player.y+Math.sin(a)*30,'#dca94b','DISPARO');}
+function campAction(){if(!started||won)return;if(Math.hypot(player.x-camp.x,player.y-camp.y)>75){pulse(player.x,player.y,'#e8d5a3','ACAMPAR CERCA');return;}player.horse=Math.min(100,player.horse+45);player.health=Math.min(100,player.health+25);player.hunger=Math.min(100,player.hunger+18);player.water=Math.min(100,player.water+12);pulse(camp.x,camp.y,'#9fc187','DESCANSO');}
 function checkWin(){if(player.coins>=12){won=true;document.getElementById('title').innerHTML='¡Viaje completo!';document.getElementById('message').innerHTML=`Encontraste las 12 monedas y tu caballo llegó con ${Math.ceil(player.horse)} de energía. El monte te recuerda.`;document.getElementById('start').textContent='VIAJAR DE NUEVO';document.getElementById('overlay').style.display='grid';}}
 function drawTree(t){ctx.save();ctx.translate(t.x,t.y);ctx.scale(t.s,t.s);if(t.type==='cactus'){ctx.fillStyle='#52643b';ctx.fillRect(-6,-26,12,52);ctx.fillRect(-19,-12,13,8);ctx.fillRect(-19,-12,7,20);ctx.fillRect(12,-19,7,27);ctx.fillRect(12,-19,13,7);}else{ctx.fillStyle='#73513a';ctx.fillRect(-3,-6,6,25);ctx.fillStyle='#405338';for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(0,-38+i*16);ctx.lineTo(-20+i*2,-7+i*15);ctx.lineTo(20-i*2,-7+i*15);ctx.fill();}}ctx.restore();}
 function drawHorse(x,y,a){ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.fillStyle='#4a3024';ctx.beginPath();ctx.ellipse(-8,0,23,12,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#6b4431';ctx.beginPath();ctx.ellipse(17,-5,11,15,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#2f251f';ctx.beginPath();ctx.moveTo(11,-17);ctx.lineTo(15,-31);ctx.lineTo(18,-17);ctx.fill();ctx.fillStyle='#eee0b5';ctx.beginPath();ctx.moveTo(-2,-8);ctx.lineTo(7,-34);ctx.lineTo(16,-9);ctx.fill();ctx.fillStyle='#8f5034';ctx.fillRect(-24,7,5,18);ctx.fillRect(10,7,5,18);ctx.restore();}
@@ -93,16 +107,27 @@ function drawCoin(c,time){if(c.taken)return;let bob=Math.sin(time*.004+c.t)*3;ct
 function loop(time){let dt=Math.min((time-last)/1000,.033);last=time;
   if(started&&!won){let dx=0,dy=0;if(keys.w||keys.arrowup)dy--;if(keys.s||keys.arrowdown)dy++;if(keys.a||keys.arrowleft)dx--;if(keys.d||keys.arrowright)dx++;
     if(touchActive){dx=touchX;dy=touchY;}let len=Math.hypot(dx,dy);if(len>1){dx/=len;dy/=len;}if(dx||dy){player.x+=dx*player.speed*dt;player.y+=dy*player.speed*dt;player.angle=Math.atan2(dy,dx);player.horse-=dt*.85;}
-    player.x=Math.max(22,Math.min(W-22,player.x));player.y=Math.max(55,Math.min(H-20,player.y));if(player.horse<=0){won=true;document.getElementById('title').innerHTML='El caballo está cansado';document.getElementById('message').innerHTML='Tu amigo necesita descanso. Recoge más pasto verde antes de continuar por el monte.';document.getElementById('start').textContent='VOLVER A INTENTAR';document.getElementById('overlay').style.display='grid';}
+    player.x=Math.max(22,Math.min(W-22,player.x));player.y=Math.max(55,Math.min(H-20,player.y));
+    player.hunger=Math.max(0,player.hunger-dt*.55);player.water=Math.max(0,player.water-dt*.75);
+    if(player.hunger<=0||player.water<=0)player.health=Math.max(0,player.health-dt*2);
+    for(const z of zombies){if(z.health<=0)continue;let a=Math.atan2(player.y-z.y,player.x-z.x);let d=Math.hypot(player.x-z.x,player.y-z.y);if(d>28){z.x+=Math.cos(a)*25*dt;z.y+=Math.sin(a)*25*dt;}else{z.hit+=dt;if(z.hit>.8){z.hit=0;player.health=Math.max(0,player.health-8);pulse(player.x,player.y,'#bd5b45','-8 VIDA');}}}
+    for(let i=bullets.length-1;i>=0;i--){let b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;if(b.life<=0){bullets.splice(i,1);continue;}for(const z of zombies){if(z.health>0&&Math.hypot(b.x-z.x,b.y-z.y)<22){z.health--;bullets.splice(i,1);if(z.health<=0){player.coins+=2;pulse(z.x,z.y,'#edbc51','ZOMBIE +2');}break;}}}
+    if(player.horse<=0||player.health<=0){won=true;document.getElementById('title').innerHTML='Fin del viaje';document.getElementById('message').innerHTML='Descansa en el campamento y recupera comida y agua antes de seguir buscando monedas.';document.getElementById('start').textContent='VOLVER A INTENTAR';document.getElementById('overlay').style.display='grid';}
   }
   ctx.fillStyle='#7d8456';ctx.fillRect(0,0,W,H);
   ctx.globalAlpha=.12;ctx.fillStyle='#d9c57a';for(let i=-100;i<W;i+=54){ctx.beginPath();ctx.ellipse(i+rand(i)*30,rand(i+20)*H,22,11,rand(i)*3,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
   ctx.strokeStyle='#596347';ctx.lineWidth=40;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-30,H*.78);ctx.bezierCurveTo(W*.25,H*.68,W*.55,H*.9,W+30,H*.62);ctx.stroke();ctx.strokeStyle='#b09d67';ctx.lineWidth=30;ctx.stroke();
   for(const r of rocks){ctx.fillStyle='#a79b75';ctx.beginPath();ctx.ellipse(r.x,r.y,r.s*13,r.s*8,rand(r.x)*2,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#756e55';ctx.lineWidth=1;ctx.stroke();}
   for(const t of trees){drawTree(t)}
-  for(const f of food)drawFood(f);for(const c of coins)drawCoin(c,time);drawHorse(player.x,player.y,player.angle);
+  ctx.save();ctx.translate(camp.x,camp.y);ctx.fillStyle='#f2dfb8';ctx.beginPath();ctx.moveTo(-28,18);ctx.lineTo(0,-28);ctx.lineTo(28,18);ctx.closePath();ctx.fill();ctx.fillStyle='#9f482e';ctx.beginPath();ctx.moveTo(-16,18);ctx.lineTo(0,-12);ctx.lineTo(16,18);ctx.closePath();ctx.fill();ctx.fillStyle='#d9a43f';ctx.beginPath();ctx.arc(0,13,5,0,Math.PI*2);ctx.fill();ctx.restore();
+  for(const f of food){if(f.taken)continue;ctx.save();ctx.translate(f.x,f.y);if(f.type==='agua'){ctx.fillStyle='#79a7b8';ctx.beginPath();ctx.arc(0,0,8,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#d8edf0';ctx.stroke();}else drawFood(f);ctx.restore();}
+  for(const c of coins)drawCoin(c,time);
+  for(const z of zombies){if(z.health<=0)continue;ctx.save();ctx.translate(z.x,z.y);ctx.fillStyle='#69734a';ctx.beginPath();ctx.arc(0,-8,11,0,Math.PI*2);ctx.fill();ctx.fillStyle='#5d3f3a';ctx.fillRect(-10,3,20,21);ctx.fillStyle='#e6d3a0';ctx.fillRect(-6,-11,3,3);ctx.fillRect(4,-11,3,3);ctx.restore();}
+  ctx.fillStyle='#f1c85a';for(const b of bullets){ctx.beginPath();ctx.arc(b.x,b.y,3,0,Math.PI*2);ctx.fill();}
+  drawHorse(player.x,player.y,player.angle);
   for(let i=pulses.length-1;i>=0;i--){let p=pulses[i];p.a-=dt*1.5;p.y-=dt*25;if(p.a<=0)pulses.splice(i,1);else{ctx.globalAlpha=p.a;ctx.fillStyle=p.color;ctx.font='900 12px Arial';ctx.textAlign='center';ctx.fillText(p.text,p.x,p.y);ctx.globalAlpha=1;}}
-  document.getElementById('coinCount').textContent=player.coins+' / 12';document.getElementById('coinBar').style.width=(player.coins/12*100)+'%';document.getElementById('horseBar').style.width=player.horse+'%';
+  document.getElementById('coinCount').textContent=player.coins+' monedas';document.getElementById('coinBar').style.width=Math.min(100,player.coins/12*100)+'%';document.getElementById('horseBar').style.width=player.horse+'%';document.getElementById('questCoins').textContent=player.coins;
+  document.getElementById('foodBar').style.width=player.hunger+'%';document.getElementById('waterBar').style.width=player.water+'%';document.getElementById('healthBar').style.width=player.health+'%';document.getElementById('shopAmmo').textContent='Munición: '+player.ammo+(player.gun?' · Revólver':'' );
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -110,7 +135,12 @@ let touchActive=false,touchX=0,touchY=0;const joy=document.getElementById('joyst
 joy.addEventListener('pointerdown',e=>{touchActive=true;joy.setPointerCapture(e.pointerId);moveStick(e)});joy.addEventListener('pointermove',e=>{if(touchActive)moveStick(e)});joy.addEventListener('pointerup',()=>{touchActive=false;touchX=touchY=0;stick.style.transform='translate(0,0)'});joy.addEventListener('pointercancel',()=>{touchActive=false;touchX=touchY=0});
 function moveStick(e){let r=joy.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,l=Math.hypot(x,y),m=38;if(l>m){x=x/l*m;y=y/l*m;}stick.style.transform=`translate(${x}px,${y}px)`;touchX=x/m;touchY=y/m;}
 document.getElementById('action').addEventListener('pointerdown',e=>{e.preventDefault();action()});
-document.getElementById('start').addEventListener('click',()=>{started=true;won=false;player.horse=100;player.coins=0;generate();document.getElementById('overlay').style.display='none';});
+document.getElementById('camp').addEventListener('pointerdown',e=>{e.preventDefault();campAction()});
+document.getElementById('camp').style.display='block';
+document.getElementById('buyAmmo').addEventListener('click',()=>{if(player.coins>=3){player.coins-=3;player.ammo+=6;pulse(player.x,player.y,'#edbc51','+6 BALAS')}});
+document.getElementById('buyGun').addEventListener('click',()=>{if(!player.gun&&player.coins>=8){player.coins-=8;player.gun=true;player.ammo+=6;pulse(player.x,player.y,'#edbc51','REVOLVER')}});
+document.getElementById('closeShop').addEventListener('click',()=>document.getElementById('shop').style.display='none');
+document.getElementById('start').addEventListener('click',()=>{started=true;won=false;Object.assign(player,{horse:100,hunger:100,water:100,health:100,coins:0,ammo:0,gun:false});generate();document.getElementById('overlay').style.display='none';document.getElementById('shop').style.display='none';});
 </script>
 </body>
 </html>
